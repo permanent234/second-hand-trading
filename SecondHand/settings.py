@@ -37,6 +37,12 @@ INSTALLED_APPS = [
     "django.contrib.sessions",
     "django.contrib.messages",
     "django.contrib.staticfiles",
+
+    # 第三方应用
+    'rest_framework',
+
+    # 自定义应用
+    'user_api',  # 添加新创建的应用
 ]
 
 MIDDLEWARE = [
@@ -48,6 +54,14 @@ MIDDLEWARE = [
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
 ]
+
+REST_FRAMEWORK = {
+    'DEFAULT_PERMISSION_CLASSES': [
+        'rest_framework.permissions.AllowAny',
+    ],
+    'DEFAULT_PAGINATION_CLASS': 'rest_framework.pagination.PageNumberPagination',
+    'PAGE_SIZE': 10
+}
 
 ROOT_URLCONF = "SecondHand.urls"
 
@@ -73,10 +87,22 @@ WSGI_APPLICATION = "SecondHand.wsgi.application"
 # Database
 # https://docs.djangoproject.com/en/5.2/ref/settings/#databases
 
+# DATABASES = {
+#     "default": {
+#         "ENGINE": "django.db.backends.sqlite3",
+#         "NAME": BASE_DIR / "db.sqlite3",
+#     }
+# }
+
 DATABASES = {
-    "default": {
-        "ENGINE": "django.db.backends.sqlite3",
-        "NAME": BASE_DIR / "db.sqlite3",
+    'default': {
+        # 'ENGINE': 'django.db.backends.mysql',  # 数据库引擎
+        'ENGINE': 'mysql.connector.django',  # 修改这行
+        'NAME': 'tradingplatform',         # 数据库名称
+        'USER': 'admin',                      # 数据库用户名
+        'PASSWORD': 'whWmiSixG58cyzih',       # 数据库密码
+        'HOST': '39.108.135.150',             # 数据库主机
+        'PORT': '3306',                       # 数据库端口
     }
 }
 
