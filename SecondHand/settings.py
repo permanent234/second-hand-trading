@@ -106,6 +106,18 @@ DATABASES = {
     }
 }
 
+AUTH_USER_MODEL = 'user_api.User'
+
+# Email Configuration
+EMAIL_BACKEND = 'django.core.mail.backends.smtp.EmailBackend'
+EMAIL_HOST = 'smtp.qq.com'
+EMAIL_PORT = 465
+EMAIL_USE_SSL = True
+# 替换为你的 QQ 邮箱
+EMAIL_HOST_USER = '705529690@qq.com'
+# 替换为你的邮箱授权码（不是QQ密码）
+EMAIL_HOST_PASSWORD = 'adpgcvcxawdybcid'
+DEFAULT_FROM_EMAIL = EMAIL_HOST_USER
 
 # Password validation
 # https://docs.djangoproject.com/en/5.2/ref/settings/#auth-password-validators
