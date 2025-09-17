@@ -46,6 +46,8 @@ INSTALLED_APPS = [
 
     'corsheaders',
 
+    'rest_framework.authtoken',  # 确保这个app被注册
+
 ]
 
 MIDDLEWARE = [
@@ -65,13 +67,13 @@ MIDDLEWARE = [
 # CORS配置
 CORS_ALLOW_ALL_ORIGINS = True  # 开发环境下可以使用，生产环境应该限制具体域名
 
-# 或者更安全的配置（推荐）：
-CORS_ALLOWED_ORIGINS = [
-    "http://localhost:5173",
-    "http://127.0.0.1:5173",
-    "http://localhost:8000",
-    "http://127.0.0.1:8000",
-]
+# # 或者更安全的配置（推荐）：
+# CORS_ALLOWED_ORIGINS = [
+#     "http://localhost:5173",
+#     "http://127.0.0.1:5173",
+#     "http://localhost:8000",
+#     "http://127.0.0.1:8000",
+# ]
 
 # 允许携带cookie
 CORS_ALLOW_CREDENTIALS = True
@@ -102,8 +104,12 @@ CORS_ALLOW_HEADERS = [
 
 
 REST_FRAMEWORK = {
+    'DEFAULT_AUTHENTICATION_CLASSES': [
+        'rest_framework.authentication.TokenAuthentication',  # 添加Token认证
+        # 'rest_framework.authentication.SessionAuthentication',  # 如果需要session认证可以取消注释
+    ],
     'DEFAULT_PERMISSION_CLASSES': [
-        'rest_framework.permissions.AllowAny',
+        'rest_framework.permissions.AllowAny',  # 默认允许所有访问
     ],
     'DEFAULT_PAGINATION_CLASS': 'rest_framework.pagination.PageNumberPagination',
     'PAGE_SIZE': 10

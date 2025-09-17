@@ -10,9 +10,13 @@ from django.core.cache import cache
 from .utils import generate_verification_code, send_verification_email
 from django.views.decorators.csrf import csrf_exempt
 from rest_framework.views import APIView
-from rest_framework import status
 from django.contrib.auth import get_user_model
 
+
+from rest_framework.permissions import AllowAny
+from django.utils.decorators import method_decorator
+from django.contrib.auth import authenticate
+from rest_framework.authtoken.models import Token  # 确保正确导入
 
 class TestViewSet(viewsets.ModelViewSet):
     """
@@ -76,7 +80,7 @@ class TestViewSet(viewsets.ModelViewSet):
 
         return Response({
             'statistics': stats,
-            'message': '数据统计获取成功'
+            'msg': '数据统计获取成功'
         })
 
     @action(detail=True, methods=['post'])
@@ -94,14 +98,14 @@ class TestViewSet(viewsets.ModelViewSet):
         if not new_password:
             return Response(
                 {'error': '新密码不能为空'},
-                status=status.HTTP_400_BAD_REQUEST
+                status=status.HTTP_200_OK
             )
 
         instance.mm = new_password
         instance.save()
 
         return Response({
-            'message': '密码更新成功',
+            'msg': '密码更新成功',
             'xh': instance.xh,
             'new_password': new_password
         })
@@ -161,11 +165,11 @@ class TestViewSet(viewsets.ModelViewSet):
         if serializer.is_valid():
             serializer.save()
             return Response({
-                'message': f'成功创建 {len(serializer.data)} 条数据',
+                'msg': f'成功创建 {len(serializer.data)} 条数据',
                 'data': serializer.data
             }, status=status.HTTP_201_CREATED)
 
-        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+        return Response(serializer.errors, status=status.HTTP_200_OK)
 
     @action(detail=False, methods=['delete'])
     def bulk_delete(self, request):
@@ -177,14 +181,14 @@ class TestViewSet(viewsets.ModelViewSet):
         if not xhs:
             return Response(
                 {'error': '请提供要删除的学号列表，用逗号分隔'},
-                status=status.HTTP_400_BAD_REQUEST
+                status=status.HTTP_200_OK
             )
 
         xh_list = [xh.strip() for xh in xhs.split(',')]
         deleted_count, _ = Test.objects.filter(xh__in=xh_list).delete()
 
         return Response({
-            'message': f'成功删除 {deleted_count} 条数据',
+            'msg': f'成功删除 {deleted_count} 条数据',
             'deleted_xhs': xh_list
         })
 
@@ -205,18 +209,19 @@ class TestViewSet(viewsets.ModelViewSet):
 @csrf_exempt
 @require_http_methods(["POST"])
 def send_verification_code(request):
+    print(request)
     email = request.POST.get('email')
     
     if not email:
-        return JsonResponse({'status': 'error', 'message': '邮箱地址不能为空','code':'00'})
+        return JsonResponse({'status': 'error', 'msg': '邮箱地址不能为空','code':'00'})
     
     code = generate_verification_code()
     
     if send_verification_email(email, code):
         cache.set(f'email_code_{email}', code, 300)  # 5分钟过期
-        return JsonResponse({'status': 'success', 'message': '验证码已发送','code':'01'})
+        return JsonResponse({'status': 'success', 'msg': '验证码已发送','code':'01'})
     else:
-        return JsonResponse({'status': 'error', 'message': '验证码发送失败','code':'00'})
+        return JsonResponse({'status': 'error', 'msg': '验证码发送失败','code':'00'})
 @csrf_exempt
 @require_http_methods(["POST"])
 def verify_code(request):
@@ -224,18 +229,18 @@ def verify_code(request):
     code = request.POST.get('code')
     
     if not all([email, code]):
-        return JsonResponse({'status': 'error', 'message': '邮箱和验证码不能为空'})
+        return JsonResponse({'status': 'error', 'msg': '邮箱和验证码不能为空'})
     
     cached_code = cache.get(f'email_code_{email}')
     
     if not cached_code:
-        return JsonResponse({'status': 'error', 'message': '验证码已过期'})
+        return JsonResponse({'status': 'error', 'msg': '验证码已过期'})
     
     if code == cached_code:
         cache.delete(f'email_code_{email}')
-        return JsonResponse({'status': 'success', 'message': '验证成功'})
+        return JsonResponse({'status': 'success', 'msg': '验证成功'})
     else:
-        return JsonResponse({'status': 'error', 'message': '验证码错误'})
+        return JsonResponse({'status': 'error', 'msg': '验证码错误'})
 
 
 # 在 TestViewSet 类后添加以下类
@@ -253,30 +258,34 @@ class EmailRegisterView(APIView):
         if not all([email, password, code, username]):
             return Response({
                 'status': 'error',
-                'message': '邮箱、用户名、密码和验证码不能为空'
-            }, status=status.HTTP_400_BAD_REQUEST)
+                'msg': '邮箱、用户名、密码和验证码不能为空',
+                'code':'00'
+            }, status=status.HTTP_200_OK)
         
         # 验证验证码
         cached_code = cache.get(f'email_code_{email}')
         if not cached_code or cached_code != code:
             return Response({
                 'status': 'error',
-                'message': '验证码错误或已过期'
-            }, status=status.HTTP_400_BAD_REQUEST)
+                'msg': '验证码错误或已过期',
+                'code':'00'
+            }, status=status.HTTP_200_OK)
         
         # 检查邮箱是否已注册
         if User.objects.filter(email=email).exists():
             return Response({
                 'status': 'error',
-                'message': '该邮箱已注册'
-            }, status=status.HTTP_400_BAD_REQUEST)
+                'msg': '该邮箱已注册',
+                'code':'00'
+            }, status=status.HTTP_200_OK)
         
         # 检查用户名是否已存在
         if User.objects.filter(username=username).exists():
             return Response({
                 'status': 'error',
-                'message': '该用户名已被使用'
-            }, status=status.HTTP_400_BAD_REQUEST)
+                'msg': '该用户名已被使用',
+                'code':'00'
+            }, status=status.HTTP_200_OK)
         
         # 创建新用户
         try:
@@ -291,12 +300,14 @@ class EmailRegisterView(APIView):
             cache.delete(f'email_code_{email}')  # 清除验证码
             return Response({
                 'status': 'success',
-                'message': '注册成功'
+                'msg': '注册成功',
+                'code':'01'
             }, status=status.HTTP_201_CREATED)
         except Exception as e:
             return Response({
                 'status': 'error',
-                'message': f'注册失败: {str(e)}'
+                'msg': f'注册失败: {str(e)}',
+                'code':'00'
             }, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
 class ResetPasswordView(APIView):
@@ -309,16 +320,20 @@ class ResetPasswordView(APIView):
         if not all([email, new_password, code]):
             return Response({
                 'status': 'error',
-                'message': '邮箱、新密码和验证码不能为空'
-            }, status=status.HTTP_400_BAD_REQUEST)
+                'msg': '邮箱、新密码和验证码不能为空',
+                'code':'00'
+                
+            }, status=status.HTTP_200_OK)
         
         # 验证验证码
         cached_code = cache.get(f'email_code_{email}')
         if not cached_code or cached_code != code:
             return Response({
                 'status': 'error',
-                'message': '验证码错误或已过期'
-            }, status=status.HTTP_400_BAD_REQUEST)
+                'msg': '验证码错误或已过期',
+                'code':'00'
+
+            }, status=status.HTTP_200_OK)
         
         # 查找并更新用户密码
         try:
@@ -328,15 +343,59 @@ class ResetPasswordView(APIView):
             cache.delete(f'email_code_{email}')  # 清除验证码
             return Response({
                 'status': 'success',
-                'message': '密码重置成功'
+                'msg': '密码重置成功',
+                'code':'01'
+
             })
         except User.DoesNotExist:
             return Response({
                 'status': 'error',
-                'message': '该邮箱未注册'
-            }, status=status.HTTP_404_NOT_FOUND)
+                'msg': '该邮箱未注册',
+                'code':'00',
+
+            }, status=status.HTTP_200_OK)
         except Exception as e:
             return Response({
                 'status': 'error',
-                'message': f'密码重置失败: {str(e)}'
+                'code': '00',
+                'msg': f'密码重置失败: {str(e)}'
             }, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
+class LoginView(APIView):
+    permission_classes = [AllowAny]  # 允许任何用户访问
+
+    def post(self, request):
+        username = request.data.get('username')
+        password = request.data.get('password')
+
+        if not all([username, password]):
+            return Response({
+                'status': 'error',
+                'msg': '用户名和密码不能为空',
+                'code': '00'
+            }, status=status.HTTP_200_OK)
+
+        # 用户认证
+        user = authenticate(username=username, password=password)
+
+        if user is not None:
+            # 认证成功，获取或创建token
+            token, created = Token.objects.get_or_create(user=user)
+
+            return Response({
+                'status': 'success',
+                'msg': '登录成功',
+                'code': '01',
+                'data': {
+                    'token': token.key,
+                    'user_id': user.id,
+                    'username': user.username,
+                    'email': user.email
+                }
+            }, status=status.HTTP_200_OK)
+        else:
+            return Response({
+                'status': 'error',
+                'msg': '用户名或密码错误',
+                'code': '00'
+            }, status=status.HTTP_200_OK)
