@@ -7,14 +7,18 @@ class User(AbstractUser):
     继承自 AbstractUser，保留了用户名、密码、邮箱等基本字段
     """
     # 扩展字段
-    # phone = models.CharField(max_length=11, blank=True, null=True, verbose_name='手机号')
-    # avatar = models.ImageField(upload_to='avatars/', blank=True, null=True, verbose_name='头像')
-    # bio = models.TextField(max_length=500, blank=True, verbose_name='个人简介')
-    # created_at = models.DateTimeField(auto_now_add=True, verbose_name='创建时间')
-    # updated_at = models.DateTimeField(auto_now=True, verbose_name='更新时间')
+    first_name = None
+    last_name = None
+
+    phoneNumber = models.CharField(max_length=11, blank=True, null=True, verbose_name='手机号')
+    avatar = models.ImageField(upload_to='avatars/', blank=True, null=True, verbose_name='头像')
+    dormitory_number = models.CharField(max_length=20, blank=True, null=True, verbose_name='宿舍号')
+    grade = models.CharField(max_length=20, blank=True, null=True, verbose_name='年级')
+    ZY = models.CharField(max_length=20, blank=True, null=True, verbose_name='专业')
+    XH = models.CharField(max_length=20, blank=True, null=True, verbose_name='学号')
 
     class Meta:
-        db_table = 'users_user'
+        db_table = 'user'
         verbose_name = '用户'
         verbose_name_plural = '用户'
 

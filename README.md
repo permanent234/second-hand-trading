@@ -41,7 +41,7 @@ source venv/bin/activate
 ```bash
 pip install -r requirements.txt
 ```
-### 5. 数据库迁移
+### 5. 数据库迁移(非必须)
 ```bash
 python manage.py migrate
 ```
@@ -101,9 +101,19 @@ pip freeze > requirements.txt
 ```
 ## 故障排除
 
+### 修改模型
+```
+#在修改模型后，需要运行迁移命令来更新数据库表结构：
+
+python manage.py makemigrations
+
+python manage.py migrate
+
+```
+
 ### 如果遇到数据库错误
 ``` bash
-# 删除旧的数据库文件（如有重要数据请先备份）
+# 删除旧的数据库文件（针对数据库链接是本地的情况，远程数据库如有重要数据请先备份）
 rm db.sqlite3
 
 # 重新创建数据库
