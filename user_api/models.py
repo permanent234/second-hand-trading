@@ -12,7 +12,7 @@ class User(AbstractUser):
 
     phoneNumber = models.CharField(max_length=11, blank=True, null=True, verbose_name='手机号')
     avatar = models.ImageField(upload_to='avatars/', blank=True, null=True, verbose_name='头像')
-    dormitory_number = models.CharField(max_length=20, blank=True, null=True, verbose_name='宿舍号')
+    QSH = models.CharField(max_length=20, blank=True, null=True, verbose_name='宿舍号')
     grade = models.CharField(max_length=20, blank=True, null=True, verbose_name='年级')
     ZY = models.CharField(max_length=20, blank=True, null=True, verbose_name='专业')
     XH = models.CharField(max_length=20, blank=True, null=True, verbose_name='学号')
