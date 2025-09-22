@@ -12,6 +12,13 @@ from django.contrib.auth import get_user_model
 from rest_framework.permissions import AllowAny
 from django.contrib.auth import authenticate
 from rest_framework.authtoken.models import Token  # 确保正确导入
+from rest_framework.permissions import IsAuthenticated
+
+
+from rest_framework.parsers import MultiPartParser, FormParser
+from PIL import Image
+from django.core.files.base import ContentFile
+import io
 
 User = get_user_model()  # 获取用户模型
 @csrf_exempt
@@ -248,3 +255,136 @@ class LoginView(APIView):
                 'msg': '用户名或密码错误',
                 'code': '00'
             }, status=status.HTTP_200_OK)
+        
+
+class ModifyPersonalInfoView(APIView):
+    """修改个人信息视图"""
+    # permission_classes = [IsAuthenticated]
+    permission_classes = [AllowAny]  # 临时允许所有访问
+
+    # @csrf_exempt
+    def post(self, request):
+        user = request.user
+        
+        # 获取请求参数（这些参数都是可选的）
+        username = request.data.get('username')
+        email = request.data.get('email')
+        password = request.data.get('password')
+        phoneNumber = request.data.get('phone')
+        grade = request.data.get('grade')
+        ZY = request.data.get('ZY')
+        QSH = request.data.get('QSH')
+        XH = request.data.get('XH')
+
+        # 验证用户名是否已被其他用户使用
+        if username and username != '' and User.objects.exclude(id=user.id).filter(username=username).exists():
+            return Response({
+                'msg': '该用户名已被使用',
+                'code': '00'
+            }, status=status.HTTP_200_OK)
+
+        # 验证邮箱是否已被其他用户使用
+        if email and email != '' and User.objects.exclude(id=user.id).filter(email=email).exists():
+            return Response({
+                'msg': '该邮箱已被使用',
+                'code': '00'
+            }, status=status.HTTP_200_OK)
+
+        # 只更新提供了的字段
+        try:
+            if username is not None and username != '':
+                user.username = username
+            if email is not None and email != '':
+                user.email = email
+            if password is not None and password != '':
+                user.set_password(password)  # 正确处理密码加密
+            if phoneNumber is not None  and phoneNumber != '':
+                user.phoneNumber = phoneNumber
+            if grade is not None  and grade != '':
+                user.grade = grade
+            if ZY is not None  and ZY != '':
+                user.ZY = ZY
+            if QSH is not None  and QSH != '':
+                user.QSH = QSH
+            if XH is not None  and XH != '':
+                user.XH = XH
+
+            user.save()
+
+            return Response({
+                'msg': '个人信息更新成功',
+                'code': '01'
+            }, status=status.HTTP_200_OK)
+            
+        except Exception as e:
+            return Response({
+                'msg': f'更新失败: {str(e)}',
+                'code': '00'
+            }, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+        
+
+class UploadAvatarView(APIView):
+    """上传头像视图"""
+    permission_classes = [IsAuthenticated]  # 恢复正常权限
+    parser_classes = (MultiPartParser, FormParser)  # 支持文件上传
+
+    def post(self, request):
+        user = request.user
+        avatar = request.FILES.get('avatar')
+        
+        if not avatar:
+            return Response({
+                'msg': '请选择要上传的头像文件',
+                'code': '00'
+            }, status=status.HTTP_200_OK)
+        
+        try:
+            # 使用 Pillow 打开图像
+            image = Image.open(avatar)
+            
+            # 验证图像格式
+            if image.format not in ['JPEG', 'PNG', 'GIF', 'WEBP']:
+                return Response({
+                    'msg': '只支持 JPEG, PNG, GIF, WEBP 格式的图片',
+                    'code': '00'
+                }, status=status.HTTP_200_OK)
+            
+            # 调整图像大小（限制最大尺寸为300x300）
+            max_size = (300, 300)
+            image.thumbnail(max_size, Image.Resampling.LANCZOS)
+            
+            # 转换为 RGB（处理透明背景）
+            if image.mode in ('RGBA', 'LA', 'P'):
+                # 创建白色背景
+                background = Image.new('RGB', image.size, (255, 255, 255))
+                if image.mode == 'P':
+                    image = image.convert('RGBA')
+                background.paste(image, mask=image.split()[-1] if image.mode in ('RGBA', 'LA') else None)
+                image = background
+            
+            # 保存处理后的图像到内存
+            img_io = io.BytesIO()
+            image.save(img_io, format='JPEG', quality=85)
+            img_io.seek(0)
+            
+            # 保存到用户模型（假设 User 模型有 avatar 字段）
+            filename = f"{user.id}_avatar.jpg"
+            user.avatar.save(
+                filename,
+                ContentFile(img_io.read()),
+                save=True
+            )
+            
+            return Response({
+                'msg': '头像上传成功',
+                'code': '01',
+                'data': {
+                    'avatar_url': user.avatar.url if user.avatar else None
+                }
+            }, status=status.HTTP_200_OK)
+            
+        except Exception as e:
+            return Response({
+                'msg': f'头像上传失败: {str(e)}',
+                'code': '00'
+            }, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
