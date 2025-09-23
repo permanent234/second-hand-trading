@@ -40,3 +40,46 @@ class Test(models.Model):
 
     def __str__(self):
         return f"{self.xh} - {self.age}岁"
+    
+    '''product'''
+class Category(models.Model):
+    """商品分类表：如「电子产品」「服装」「图书」"""
+    Cname = models.CharField(max_length=100, verbose_name="分类名称", unique=True)
+    Cid = models.IntegerField(verbose_name="分类id",primary_key=True)
+    
+    class Meta:
+        db_table = 'spfl'  # 指定表名
+        verbose_name = "商品分类"
+        verbose_name_plural = "商品分类"
+        ordering = ["Cname"]  # 按分类名称排序
+
+    def __str__(self):
+        return f"{self.Cname} (cid: {self.Cid})"
+
+
+class Product(models.Model):
+    """商品表：存储商品核心信息，关联分类表"""
+    Pname = models.CharField(max_length=200, verbose_name="商品名称")  # 搜索核心字段1
+
+    cid = models.ForeignKey(
+        Category,
+        to_field="Cid",  # 明确关联Category表的cid字段
+        on_delete=models.CASCADE,  # 当关联的Category记录被删除时的处理方式
+        related_name="locations",  # 反向查询名称：通过category.locations获取关联的位置
+        verbose_name="关联的分类ID"
+    )
+
+    description = models.TextField(blank=True, verbose_name="商品描述")  # 搜索核心字段2（支持模糊匹配）
+    price = models.DecimalField(max_digits=10, decimal_places=2, verbose_name="商品价格")  # 价格筛选字段
+    stock = models.PositiveIntegerField(default=0, verbose_name="库存数量")
+    is_active = models.BooleanField(default=True, verbose_name="是否上架")  # 仅搜索上架商品
+    image = models.ImageField(upload_to="products/", blank=True, null=True, verbose_name="商品图片")
+
+    class Meta:
+        db_table = "my_custom_product_table"
+        verbose_name = "商品"
+        verbose_name_plural = "商品"
+        ordering = ["id"]  
+
+    def __str__(self):
+        return f"{self.Pname} (lid: {self.id}, cid: {self.cid.Cid})"
