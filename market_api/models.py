@@ -7,7 +7,7 @@ class Product(models.Model):
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL,  # 推荐写法，兼容自定义用户模型
         on_delete=models.CASCADE,  # 用户删除，商品也删除
-        related_name='products'  # 便于反向查询：user.products.all()
+        related_name='product'  # 便于反向查询：user.products.all()
     )
     name = models.CharField(max_length=100)
     price = models.DecimalField(max_digits=10, decimal_places=2)
