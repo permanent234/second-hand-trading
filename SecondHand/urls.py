@@ -25,4 +25,6 @@ urlpatterns = [
     path('admin/', admin.site.urls),
     path('api/', include('user_api.urls')),  # 包含应用的URL
     path('api/',include('market_api.urls'))
+    path('api/', include('user_api.urls')), # 包含应用的URL
+    path('api/chats/', include('chats.urls'))
 ]

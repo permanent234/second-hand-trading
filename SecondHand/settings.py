@@ -40,10 +40,12 @@ INSTALLED_APPS = [
 
     # 第三方应用
     'rest_framework',
+    'channels',
 
     # 自定义应用
     'user_api',  # 添加新创建的应用
     'market_api',
+    'chats',#添加用户应
 
     'corsheaders',
 
@@ -213,3 +215,17 @@ STATIC_URL = "static/"
 # https://docs.djangoproject.com/en/5.2/ref/settings/#default-auto-field
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
+
+# 设置 ASGI 应用
+ASGI_APPLICATION = 'SecondHand.asgi.application'
+
+#配置通道层
+CHANNEL_LAYERS={
+    "default":{
+        "BACKEND":"channels_redis.core.RedisChannelLayer",
+        #没有redis服务器，使用内存通道(仅用于开发，后期可完善)
+        # "CONFIG":{
+        #     "hosts":[("127.0.0.1",6379)],
+        # },
+    },
+}
