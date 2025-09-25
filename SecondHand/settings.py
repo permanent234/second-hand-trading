@@ -43,10 +43,12 @@ INSTALLED_APPS = [
 
     # 自定义应用
     'user_api',  # 添加新创建的应用
+    'market_api',
 
     'corsheaders',
 
     'rest_framework.authtoken',  # 确保这个app被注册
+    'django_extensions'    #显示路由
 
 ]
 
@@ -106,7 +108,7 @@ CORS_ALLOW_HEADERS = [
 REST_FRAMEWORK = {
     'DEFAULT_AUTHENTICATION_CLASSES': [
         'rest_framework.authentication.TokenAuthentication',  # 添加Token认证
-        # 'rest_framework.authentication.SessionAuthentication',  # 如果需要session认证可以取消注释
+        'rest_framework.authentication.SessionAuthentication',  # 如果需要session认证可以取消注释
     ],
     'DEFAULT_PERMISSION_CLASSES': [
         'rest_framework.permissions.AllowAny',  # 默认允许所有访问
