@@ -21,6 +21,8 @@ class User(AbstractUser):
         db_table = 'user'
         verbose_name = '用户'
         verbose_name_plural = '用户'
+        managed = False  # 关键设置：告诉Django不要管理表结构
+
 
     def __str__(self):
         return self.username
@@ -46,10 +48,15 @@ class Category(models.Model):
     """商品分类表：如「电子产品」「服装」「图书」"""
     Cname = models.CharField(max_length=100, verbose_name="分类名称", unique=True)
     Cid = models.IntegerField(verbose_name="分类id",primary_key=True)
+
+
+
     
     class Meta:
         db_table = 'spfl'  # 指定表名
         verbose_name = "商品分类"
+        managed = False  # 关键设置：告诉Django不要管理表结构
+
         verbose_name_plural = "商品分类"
         ordering = ["Cname"]  # 按分类名称排序
 
@@ -74,7 +81,8 @@ class Product(models.Model):
     stock = models.PositiveIntegerField(default=0, verbose_name="库存数量")
     is_active = models.BooleanField(default=True, verbose_name="是否上架")  # 仅搜索上架商品
     image = models.ImageField(upload_to="products/", blank=True, null=True, verbose_name="商品图片")
-
+    is_sold = models.BooleanField(default=False, verbose_name="是否售出")
+    created_at = models.DateTimeField(auto_now_add=True, verbose_name="创建时间")
     class Meta:
         db_table = "my_custom_product_table"
         verbose_name = "商品"
