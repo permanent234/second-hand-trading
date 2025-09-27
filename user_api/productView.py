@@ -1,5 +1,7 @@
 # Django 相关导入
 from django.db.models import Q
+from django.core.paginator import Paginator, EmptyPage, PageNotAnInteger
+
 
 # DRF 相关导入
 from rest_framework import status
@@ -17,37 +19,13 @@ import logging
 # 初始化日志记录器
 logger = logging.getLogger(__name__)
 
-class ProductPagination(PageNumberPagination):
-    page_size = 10  # 每页默认显示条目数
-    page_size_query_param = 'page_size'  # 允许客户端通过查询参数指定每页大小
-    max_page_size = 100  # 每页最大条目数限制
-
-
 class ProductFilterView(APIView):
-    """商品筛选视图：处理搜索、分类、价格筛选和排序，返回JSON格式结果"""
-    #queryset = Product.objects.filter(is_active=True)  # 只查询上架商品
-    pagination_class = ProductPagination  # 使用自定义分页类
-
     def get(self, request):
         """处理GET请求，返回筛选后的商品JSON数据"""
         try:
-            # # 1. 验证筛选参数（使用ProductFilterSerializer）
-            # filter_serializer = ProductFilterSerializer(data=request.query_params)
-
-            # print("filter_serializer",filter_serializer)
-            # print("filter_serializer.data",filter_serializer.initial_data)
-            # if not filter_serializer.is_valid():
-            #     # 若参数无效，返回错误信息（统一格式）
-            #     return Response(
-            #         {
-            #             'status': 'error',
-            #             'code': '00',  # 400表示参数错误
-            #             'msg': '参数验证失败',
-            #             'errors': filter_serializer.errors  # 具体错误详情
-            #         },
-            #         status=status.HTTP_400_BAD_REQUEST
-            #     )
-            # filters = filter_serializer.validated_data  # 验证后的筛选参数
+              # 获取页码参数
+            current_page = int(request.query_params.get('page', 1))
+            page_size = int(request.query_params.get('page_size', 2))  # 默认每页2条
 
                # 初始化查询集（包含所有商品，不再限制上架状态）
             queryset = Product.objects.all()
@@ -64,35 +42,58 @@ class ProductFilterView(APIView):
             # 4. 分类筛选（category参数：按分类cid过滤）
             category_id = query_params.get("category")
             if category_id:
-                queryset = queryset.filter(category__id=category_id)
+                queryset = queryset.filter(category__Cid=category_id)
             
-            # # 5. 价格筛选（min_price/max_price参数）
-            # min_price = query_params.get("min_price")
-            # if min_price:
-            #     queryset = queryset.filter(price__gte=min_price)  # 大于等于最低价格
-            # max_price = query_params.get("max_price")
-            # if max_price:
-            #     queryset = queryset.filter(price__lte=max_price)  # 小于等于最高价格
 
             # 6. 应用分页
-            paginator = self.pagination_class()
-            paginated_queryset = paginator.paginate_queryset(queryset, request)
-            serializer = ProductSerializer(paginated_queryset, many=True)
-        
+            # 使用 Django 内置分页器
+            paginator = Paginator(queryset, page_size)
+            
+            try:
+                # 获取当前页数据
+                page_obj = paginator.page(current_page)
+            except PageNotAnInteger:
+                # 如果页码不是整数，返回第一页
+                page_obj = paginator.page(1)
+                current_page = 1
+            except EmptyPage:
+                # 如果页码超出范围，返回最后一页
+                page_obj = paginator.page(paginator.num_pages)
+                current_page = paginator.num_pages
 
+            # 序列化当前页数据
+            serializer = ProductSerializer(page_obj.object_list, many=True)
+            
+            # 构造页码范围（用于前端显示页码导航）
+            if paginator.num_pages > 11:
+                if current_page - 5 < 1:
+                    page_range = range(1, 12)
+                elif current_page + 5 > paginator.num_pages:
+                    page_range = range(paginator.num_pages - 10, paginator.num_pages + 1)
+                else:
+                    page_range = range(current_page - 5, current_page + 5)
+            else:
+                page_range = paginator.page_range
+
+    
             return Response(
                 {
                     'status': 'success',
                     'code': '01',  # 200表示成功
                     'msg': '筛选成功',
                     'data': {
-                        'count': paginator.page.paginator.count,
-                        'next': paginator.get_next_link(),
-                        'previous': paginator.get_previous_link(),
+                        'count': paginator.count,#总条数
+                        'num_pages': paginator.num_pages,#总页数
+                        'current_page': current_page,#当前页
+                        'page_size': page_size,#每页条数
+                        'page_range': list(page_range),#页码范围
+                        'next': page_obj.has_next(),#下一页
+                        'previous': page_obj.has_previous(),#上一页
+                        'next_page_number': page_obj.next_page_number() if page_obj.has_next() else None,#下一页页码
+                        'previous_page_number': page_obj.previous_page_number() if page_obj.has_previous() else None,#上一页页码
                         'results': serializer.data
-                    }
-                }
-                , status=status.HTTP_200_OK
+                        }
+                }, status=status.HTTP_200_OK
             )
             
         
