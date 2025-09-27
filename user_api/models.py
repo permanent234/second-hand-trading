@@ -63,7 +63,7 @@ class Category(models.Model):
     def __str__(self):
         return f"{self.Cname} (cid: {self.Cid})"
 
-
+'''
 class Product(models.Model):
     """商品表：存储商品核心信息，关联分类表"""
     Pname = models.CharField(max_length=200, verbose_name="商品名称")  # 搜索核心字段1
@@ -91,3 +91,4 @@ class Product(models.Model):
 
     def __str__(self):
         return f"{self.Pname} (lid: {self.id}, cid: {self.cid.Cid})"
+        '''
