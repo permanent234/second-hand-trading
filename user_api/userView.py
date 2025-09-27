@@ -5,7 +5,7 @@ from rest_framework.response import Response
 from django.http import JsonResponse
 from django.views.decorators.http import require_http_methods
 from django.core.cache import cache
-from .utils import generate_verification_code, send_verification_email
+from .utils import generate_verification_code, send_verification_email,replace_url_regex
 from django.views.decorators.csrf import csrf_exempt
 from rest_framework.views import APIView
 from django.contrib.auth import get_user_model
@@ -245,9 +245,12 @@ class LoginView(APIView):
                 'code': '01',
                 'data': {
                     'token': token.key,
-                    'user_id': user.id,
-                    'username': user.username,
-                    'email': user.email
+                    'user':{
+                        'id': user.id,
+                        'username': user.username,
+                        'email': user.email
+                        #
+                    }
                 }
             }, status=status.HTTP_200_OK)
         else:
@@ -321,70 +324,156 @@ class ModifyPersonalInfoView(APIView):
                 'msg': f'更新失败: {str(e)}',
                 'code': '00'
             }, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
-        
+
 
 class UploadAvatarView(APIView):
     """上传头像视图"""
-    permission_classes = [IsAuthenticated]  # 恢复正常权限
-    parser_classes = (MultiPartParser, FormParser)  # 支持文件上传
+    permission_classes = [IsAuthenticated]
+    parser_classes = (MultiPartParser, FormParser)
 
     def post(self, request):
         user = request.user
         avatar = request.FILES.get('avatar')
-        
+
         if not avatar:
             return Response({
                 'msg': '请选择要上传的头像文件',
                 'code': '00'
             }, status=status.HTTP_200_OK)
-        
+
         try:
             # 使用 Pillow 打开图像
             image = Image.open(avatar)
-            
+
             # 验证图像格式
             if image.format not in ['JPEG', 'PNG', 'GIF', 'WEBP']:
                 return Response({
                     'msg': '只支持 JPEG, PNG, GIF, WEBP 格式的图片',
                     'code': '00'
                 }, status=status.HTTP_200_OK)
-            
-            # 调整图像大小（限制最大尺寸为300x300）
+
+            # 调整图像大小
             max_size = (300, 300)
             image.thumbnail(max_size, Image.Resampling.LANCZOS)
-            
-            # 转换为 RGB（处理透明背景）
+
+            # 转换为 RGB
             if image.mode in ('RGBA', 'LA', 'P'):
-                # 创建白色背景
                 background = Image.new('RGB', image.size, (255, 255, 255))
                 if image.mode == 'P':
                     image = image.convert('RGBA')
                 background.paste(image, mask=image.split()[-1] if image.mode in ('RGBA', 'LA') else None)
                 image = background
-            
+
             # 保存处理后的图像到内存
             img_io = io.BytesIO()
             image.save(img_io, format='JPEG', quality=85)
             img_io.seek(0)
-            
-            # 保存到用户模型（假设 User 模型有 avatar 字段）
-            filename = f"{user.id}_avatar.jpg"
+
+            # 使用固定文件名
+            filename = f"avatar_{user.id}.jpg"
+
+            # 先删除旧的头像文件（如果存在）
+            if user.avatar:
+                # 获取存储后端
+                storage = user.avatar.storage
+                # 获取文件名
+                old_filename = user.avatar.name
+                # 删除旧文件
+                if storage.exists(old_filename):
+                    storage.delete(old_filename)
+
+            # 保存到用户模型
             user.avatar.save(
                 filename,
                 ContentFile(img_io.read()),
                 save=True
             )
-            
+
+            # 获取头像 URL
+            avatar_url = user.avatar.url
+
             return Response({
                 'msg': '头像上传成功',
                 'code': '01',
                 'data': {
-                    'avatar_url': user.avatar.url if user.avatar else None
+                    'avatar_url': replace_url_regex(avatar_url)
                 }
             }, status=status.HTTP_200_OK)
-            
+
         except Exception as e:
             return Response({
                 'msg': f'头像上传失败: {str(e)}',
                 'code': '00'
             }, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+# class UploadAvatarView(APIView):
+#     """上传头像视图"""
+#     permission_classes = [IsAuthenticated]
+#     parser_classes = (MultiPartParser, FormParser)
+#
+#     def post(self, request):
+#         user = request.user
+#         avatar = request.FILES.get('avatar')
+#
+#         if not avatar:
+#             return Response({
+#                 'msg': '请选择要上传的头像文件',
+#                 'code': '00'
+#             }, status=status.HTTP_200_OK)
+#
+#         try:
+#             # 使用 Pillow 打开图像
+#             image = Image.open(avatar)
+#
+#             # 验证图像格式
+#             if image.format not in ['JPEG', 'PNG', 'GIF', 'WEBP']:
+#                 return Response({
+#                     'msg': '只支持 JPEG, PNG, GIF, WEBP 格式的图片',
+#                     'code': '00'
+#                 }, status=status.HTTP_200_OK)
+#
+#             # 调整图像大小
+#             max_size = (300, 300)
+#             image.thumbnail(max_size, Image.Resampling.LANCZOS)
+#
+#             # 转换为 RGB
+#             if image.mode in ('RGBA', 'LA', 'P'):
+#                 background = Image.new('RGB', image.size, (255, 255, 255))
+#                 if image.mode == 'P':
+#                     image = image.convert('RGBA')
+#                 background.paste(image, mask=image.split()[-1] if image.mode in ('RGBA', 'LA') else None)
+#                 image = background
+#
+#             # 保存处理后的图像到内存
+#             img_io = io.BytesIO()
+#             image.save(img_io, format='JPEG', quality=85)
+#             img_io.seek(0)
+#
+#             # 生成唯一文件名（添加时间戳避免重复）
+#             import uuid
+#             from datetime import datetime
+#             timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+#             filename = f"{user.id}_{timestamp}_{uuid.uuid4().hex[:8]}.jpg"
+#
+#             # 保存到用户模型
+#             user.avatar.save(
+#                 filename,
+#                 ContentFile(img_io.read()),
+#                 save=True
+#             )
+#
+#             # 获取头像 URL
+#             avatar_url = user.avatar.url
+#
+#             return Response({
+#                 'msg': '头像上传成功',
+#                 'code': '01',
+#                 'data': {
+#                     'avatar_url': avatar_url
+#                 }
+#             }, status=status.HTTP_200_OK)
+#
+#         except Exception as e:
+#             return Response({
+#                 'msg': f'头像上传失败: {str(e)}',
+#                 'code': '00'
+#             }, status=status.HTTP_500_INTERNAL_SERVER_ERROR)

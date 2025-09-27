@@ -1,5 +1,30 @@
 from django.contrib.auth.models import AbstractUser
 from django.db import models
+from storages.backends.s3boto3 import S3Boto3Storage
+
+class R2Storage(S3Boto3Storage):
+    location = 'secondHand/avatars'  # 在 R2 中创建 avatars 文件夹
+    file_overwrite = False
+
+    # # 明确设置 SSL 相关配置
+    # use_ssl = True
+    # verify = False
+
+    # def __init__(self, *args, **kwargs):
+    #     super().__init__(*args, **kwargs)
+    #     # 确保 SSL 验证被禁用
+    #     self.verify = False
+    #
+    # def get_session_params(self):
+    #     params = super().get_session_params()
+    #     params['verify'] = False
+    #     return params
+
+
+    # bucket_name = 'oss'  # 添加bucket名称
+    # endpoint_url = 'https://esffffa65559215e08b2d2c91c645df7.r2.cloudflarestorage.com'  # 必填：R2特定的endpoint
+    # default_acl = 'public-read'
+
 
 class User(AbstractUser):
     """
@@ -11,7 +36,13 @@ class User(AbstractUser):
     last_name = None
 
     phoneNumber = models.CharField(max_length=11, blank=True, null=True, verbose_name='手机号')
-    avatar = models.ImageField(upload_to='avatars/', blank=True, null=True, verbose_name='头像')
+    avatar = models.ImageField(
+        upload_to='',  # 因为 R2Storage 已经指定了 location，这里可以留空
+        storage=R2Storage(),  # 使用自定义的 R2 存储
+        blank=True,
+        null=True,
+        verbose_name='头像'
+    )
     QSH = models.CharField(max_length=20, blank=True, null=True, verbose_name='宿舍号')
     grade = models.CharField(max_length=20, blank=True, null=True, verbose_name='年级')
     ZY = models.CharField(max_length=20, blank=True, null=True, verbose_name='专业')

@@ -41,6 +41,7 @@ INSTALLED_APPS = [
     # 第三方应用
     'rest_framework',
     'channels',
+    'storages',
 
     # 自定义应用
     'user_api',  # 添加新创建的应用
@@ -229,3 +230,24 @@ CHANNEL_LAYERS={
         # },
     },
 }
+
+
+
+
+# R2 配置
+AWS_ACCESS_KEY_ID = '7ceb63b066110bc962d4fc790e52c4b2'
+AWS_SECRET_ACCESS_KEY = '00536ca55d81eab4d0b37cc3f459947d7373b11f6c73e86a3b39807e755b90ee'
+AWS_STORAGE_BUCKET_NAME = 'oss'  # 你需要先创建这个bucket，或者使用现有的bucket名
+AWS_S3_ENDPOINT_URL = 'https://eafff1a65f59215e08b2d2c91c845d77.r2.cloudflarestorage.com'
+AWS_S3_CUSTOM_DOMAIN = None  # 如果没有自定义域名，设为None
+AWS_S3_SIGNATURE_VERSION = 's3v4'
+AWS_S3_FILE_OVERWRITE = False
+AWS_DEFAULT_ACL = 'public-read'  # 设置文件为公共可读
+AWS_QUERYSTRING_AUTH = False  # 不在URL中包含认证参数
+# SSL 配置
+# AWS_S3_VERIFY = False  # 禁用 SSL 验证
+# # 设置文件存储路径
+# AWS_LOCATION = 'avatars'  # 文件将存储在 secondhand/avatars/ 目录下
+
+# 设置默认存储后端
+DEFAULT_FILE_STORAGE = 'storages.backends.s3boto3.S3Boto3Storage'
