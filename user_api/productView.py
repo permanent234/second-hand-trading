@@ -39,10 +39,15 @@ class ProductFilterView(APIView):
                     Q(description__icontains=search_keyword)  
                 )
 
-            # 4. 分类筛选（category参数：按分类cid过滤）
-            category_id = query_params.get("category")
-            if category_id:
-                queryset = queryset.filter(category__Cid=category_id)
+            # 4. 分类筛选（category参数：支持多个分类Cid过滤）
+            category_ids = query_params.get("category")
+            if category_ids:
+                # 将逗号分隔的字符串转换为ID列表
+                category_id_list = category_ids.split(',')
+                # 转换为整数并过滤空值
+                category_id_list = [int(cid.strip()) for cid in category_id_list if cid.strip().isdigit()]
+                if category_id_list:
+                    queryset = queryset.filter(category__Cid__in=category_id_list)
             
 
             # 6. 应用分页
