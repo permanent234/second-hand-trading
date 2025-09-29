@@ -1,7 +1,10 @@
 from django.db import models
 from django.conf import settings
 from user_api.models import Category
-
+from storages.backends.s3boto3 import S3Boto3Storage
+class R2Storage(S3Boto3Storage):
+    location = 'secondHand/product'  # 在 R2 中创建 avatars 文件夹
+    file_overwrite = False
 class Product(models.Model):
     #user作为外键，必须知道商品由谁发布
     user = models.ForeignKey(
@@ -20,7 +23,15 @@ class Product(models.Model):
 
     name = models.CharField(max_length=100)
     price = models.DecimalField(max_digits=10, decimal_places=2)
-    image = models.ImageField(upload_to='products/',null=True,blank=True)
+    # image = models.ImageField(upload_to='products/',null=True,blank=True)
+
+    image = models.ImageField(
+        upload_to='',  # 因为 R2Storage 已经指定了 location，这里可以留空
+        storage=R2Storage(),  # 使用自定义的 R2 存储
+        blank=True,
+        null=True,
+        verbose_name='头像'
+    )
     description = models.TextField(blank=True, null=True)
     is_sold = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)

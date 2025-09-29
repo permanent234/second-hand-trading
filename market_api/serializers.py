@@ -9,7 +9,13 @@ class ProductSerializer(serializers.Serializer):
     user = serializers.SerializerMethodField()
     name = serializers.CharField(max_length=100)
     price = serializers.DecimalField(max_digits=10, decimal_places=2)
-    image = serializers.CharField(allow_null=True, required=False)
+    # image = serializers.CharField(allow_null=True, required=False)
+    # 修改 image 字段为 ImageField 支持文件上传
+    image = serializers.ImageField(
+        required=False,
+        allow_null=True,
+        help_text="商品图片"
+    )
     description = serializers.CharField(allow_blank=True, allow_null=True, required=False)
     is_sold = serializers.BooleanField(default=False)
     created_at = serializers.DateTimeField(read_only=True)

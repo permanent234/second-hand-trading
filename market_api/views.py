@@ -7,6 +7,12 @@ from django.shortcuts import get_object_or_404
 
 from .models import Product  # 注意：这里建议用正式的 Product 模型（不是 TestProduct）
 from .serializers import ProductSerializer  # 建议也单独建一个 serializers.py
+from rest_framework.parsers import MultiPartParser, FormParser
+
+
+import io
+from PIL import Image
+from django.core.files.base import ContentFile
 
 class MyProductsView(APIView):
     permission_classes = [IsAuthenticated]
@@ -17,8 +23,30 @@ class MyProductsView(APIView):
         serializer = ProductSerializer(products, many=True, context={'request': request})
         return Response(serializer.data)
 
+# class ProductListView(APIView):
+#     permission_classes = [IsAuthenticated]  # 登录才能访问
+#
+#     def get(self, request):
+#         products = Product.objects.all()
+#         serializer = ProductSerializer(products, many=True, context={'request': request})
+#         return Response(serializer.data)
+#
+#     def post(self, request):
+#         serializer = ProductSerializer(data=request.data, context={'request': request})
+#         if serializer.is_valid():
+#             serializer.save()
+#             return Response(
+#                 {"message": "商品发布成功！", "data": serializer.data},
+#                 status=status.HTTP_201_CREATED
+#             )
+#         return Response(
+#             {"message": "数据验证失败", "errors": serializer.errors},
+#             status=status.HTTP_400_BAD_REQUEST
+#         )
+
 class ProductListView(APIView):
-    permission_classes = [IsAuthenticated]  # 登录才能访问
+    permission_classes = [IsAuthenticated]
+    parser_classes = (MultiPartParser, FormParser)  # 添加文件解析器
 
     def get(self, request):
         products = Product.objects.all()
@@ -26,17 +54,72 @@ class ProductListView(APIView):
         return Response(serializer.data)
 
     def post(self, request):
-        serializer = ProductSerializer(data=request.data, context={'request': request})
+        # 获取上传的图片文件
+        image_file = request.FILES.get('image')
+
+        # 如果有图片，先处理图片
+        if image_file:
+            try:
+                # 处理图片（类似头像处理方式）
+                processed_image = self.process_product_image(image_file)
+                # 创建新的数据字典，用处理后的图片替换原始图片
+                data = request.data.copy()
+                data['image'] = processed_image
+            except Exception as e:
+                return Response(
+                    {"message": f"图片处理失败: {str(e)}", "code": "00"},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
+        else:
+            data = request.data
+
+        # 使用处理后的数据进行序列化
+        serializer = ProductSerializer(data=data, context={'request': request})
         if serializer.is_valid():
-            serializer.save()
+            product = serializer.save()
             return Response(
-                {"message": "商品发布成功！", "data": serializer.data},
+                {"message": "商品发布成功！", "data": serializer.data, "code": "01"},
                 status=status.HTTP_201_CREATED
             )
         return Response(
-            {"message": "数据验证失败", "errors": serializer.errors},
+            {"message": "数据验证失败", "errors": serializer.errors, "code": "00"},
             status=status.HTTP_400_BAD_REQUEST
         )
+
+    def process_product_image(self, image_file):
+        """处理商品图片（类似头像处理方式）"""
+        # 使用 Pillow 打开图像
+        image = Image.open(image_file)
+
+        # 验证图像格式
+        if image.format not in ['JPEG', 'PNG', 'GIF', 'WEBP']:
+            raise ValueError('只支持 JPEG, PNG, GIF, WEBP 格式的图片')
+
+        # 调整图像大小（商品图片可以比头像大一些）
+        max_size = (800, 800)  # 商品图片最大尺寸
+        image.thumbnail(max_size, Image.Resampling.LANCZOS)
+
+        # 转换为 RGB
+        if image.mode in ('RGBA', 'LA', 'P'):
+            background = Image.new('RGB', image.size, (255, 255, 255))
+            if image.mode == 'P':
+                image = image.convert('RGBA')
+            background.paste(image, mask=image.split()[-1] if image.mode in ('RGBA', 'LA') else None)
+            image = background
+
+        # 保存处理后的图像到内存
+        img_io = io.BytesIO()
+        image.save(img_io, format='JPEG', quality=85)
+        img_io.seek(0)
+
+        # 生成唯一文件名
+        import uuid
+        from datetime import datetime
+        timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+        filename = f"product_{timestamp}_{uuid.uuid4().hex[:8]}.jpg"
+
+        # 创建 ContentFile
+        return ContentFile(img_io.read(), name=filename)
 
 
 class ProductDetailView(APIView):
@@ -55,8 +138,8 @@ class ProductDetailView(APIView):
         serializer = ProductSerializer(instance=product, data=request.data, context={'request': request})
         if serializer.is_valid():
             serializer.save()
-            return Response({"message": "商品已更新", "data": serializer.data})
-        return Response({"message": "更新失败", "errors": serializer.errors}, status=status.HTTP_400_BAD_REQUEST)
+            return Response({"message": "商品已更新", "data": serializer.data,"code": "01"})
+        return Response({"message": "更新失败", "errors": serializer.errors,"code": "00"}, status=status.HTTP_400_BAD_REQUEST)
 
     def patch(self, request, pk):
         product = self.get_object(pk)
@@ -68,18 +151,18 @@ class ProductDetailView(APIView):
         )
         if serializer.is_valid():
             serializer.save()
-            return Response({"message": "商品已更新", "data": serializer.data})
-        return Response({"message": "更新失败", "errors": serializer.errors}, status=status.HTTP_400_BAD_REQUEST)
+            return Response({"message": "商品已更新", "data": serializer.data,"code": "01"})
+        return Response({"message": "更新失败", "errors": serializer.errors,"code": "00"}, status=status.HTTP_400_BAD_REQUEST)
 
     def delete(self, request, pk):
         product = self.get_object(pk)
         if product.user != request.user:
             return Response(
-                {"message": "你没有权限删除此商品"},
+                {"message": "你没有权限删除此商品","code": "00"},
                 status=status.HTTP_403_FORBIDDEN
             )
         product.delete()
         return Response(
-            {"message": "商品已删除"},
+            {"message": "商品已删除","code": "01"},
             status=status.HTTP_200_OK
         )
