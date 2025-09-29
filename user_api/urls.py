@@ -17,7 +17,9 @@ urlpatterns = [
     path('login/', userView.LoginView.as_view(), name='login'),
     path('uploadavatar/', userView.UploadAvatarView.as_view(), name='uploadavatar'),
     path('ModifyInfoMessage/', userView.ModifyPersonalInfoView.as_view(), name='ModifyInfoMessage'),
-
-#product
+    path('personal_info/', userView.GetPersonalInfoView.as_view(), name='get_personal_info'),
+    # 新增的注销账号路由
+    path('delete_account/', userView.DeleteAccountView.as_view(), name='delete_account'),
+    #product
     path('product/', productView.ProductFilterView.as_view(), name='product'),
 ]

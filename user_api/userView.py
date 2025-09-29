@@ -95,19 +95,19 @@ class EmailRegisterView(APIView):
         password = request.data.get('password')
         code = request.data.get('code')
         username = request.data.get('username')  # 添加用户名字段
-        xh = request.data.get('xh')
+        XH = request.data.get('XH')
 
-        # phoneNumber = request.data.get('phoneNumber')
-        # grade = request.data.get('grade')
-        # ZY = request.data.get('ZY')
-        # QSH = request.data.get('QSH')
+        phoneNumber = request.data.get('phoneNumber')
+        grade = request.data.get('grade')
+        ZY = request.data.get('ZY')
+        QSH = request.data.get('QSH')
         
         # if not all([email, password, code, username, xh, phoneNumber, grade, ZY, QSH]):
         #     return Response({
         #         'msg': '参数不全',
         #         'code': '00'
         #     }, status=status.HTTP_200_OK)
-        if not all([email, password, code, username, xh]):
+        if not all([email, password, code, username, XH]):
             return Response({
                 # 'status': 'error',
                 'msg': '邮箱、用户名、密码和验证码不能为空',
@@ -138,15 +138,6 @@ class EmailRegisterView(APIView):
 
         # 创建新用户
         try:
-            user = User.objects.create_user(
-                username=username,
-                email=email,
-                password=password,  # create_user 会自动处理密码加密
-                is_active=True,
-                is_staff=False,
-                is_superuser=False,
-                XH=xh
-            )
             # user = User.objects.create_user(
             #     username=username,
             #     email=email,
@@ -154,12 +145,21 @@ class EmailRegisterView(APIView):
             #     is_active=True,
             #     is_staff=False,
             #     is_superuser=False,
-            #     XH=xh,
-            #     phoneNumber=phoneNumber,
-            #     grade=grade,
-            #     ZY=ZY,
-            #     QSH=QSH
+            #     XH=xh
             # )
+            user = User.objects.create_user(
+                username=username,
+                email=email,
+                password=password,  # create_user 会自动处理密码加密
+                is_active=True,
+                is_staff=False,
+                is_superuser=False,
+                XH=XH,
+                phoneNumber=phoneNumber,
+                grade=grade,
+                ZY=ZY,
+                QSH=QSH
+            )
             cache.delete(f'email_code_{email}')  # 清除验证码
             return Response({
                 'msg': '注册成功',
@@ -477,3 +477,79 @@ class UploadAvatarView(APIView):
 #                 'msg': f'头像上传失败: {str(e)}',
 #                 'code': '00'
 #             }, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
+
+class GetPersonalInfoView(APIView):
+    """获取个人信息视图"""
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        user = request.user
+
+        return Response({
+            'msg': '获取成功',
+            'code': '01',
+            'data': {
+                'id': user.id,
+                'username': user.username,
+                'email': user.email,
+                'phoneNumber': user.phoneNumber if hasattr(user, 'phoneNumber') else '',
+                'grade': user.grade if hasattr(user, 'grade') else '',
+                'ZY': user.ZY if hasattr(user, 'ZY') else '',
+                'QSH': user.QSH if hasattr(user, 'QSH') else '',
+                'XH': user.XH if hasattr(user, 'XH') else '',
+                'avatar_url': replace_url_regex(user.avatar.url) if user.avatar else None,
+                # 'date_joined': user.date_joined,
+                # 'last_login': user.last_login
+            }
+        }, status=status.HTTP_200_OK)
+
+class DeleteAccountView(APIView):
+        """注销账号视图"""
+        permission_classes = [IsAuthenticated]
+
+        def post(self, request):
+            user = request.user
+            password = request.data.get('password')
+
+            # 验证密码
+            if not password:
+                return Response({
+                    'msg': '请输入密码确认注销',
+                    'code': '00'
+                }, status=status.HTTP_200_OK)
+
+            # 验证密码是否正确
+            if not user.check_password(password):
+                return Response({
+                    'msg': '密码错误，请重新输入',
+                    'code': '00'
+                }, status=status.HTTP_200_OK)
+
+            try:
+                # 删除用户的认证token（如果存在）
+                Token.objects.filter(user=user).delete()
+
+                # 删除用户头像文件（如果存在）
+                if user.avatar:
+                    storage = user.avatar.storage
+                    if storage.exists(user.avatar.name):
+                        storage.delete(user.avatar.name)
+
+                # # 记录用户名和邮箱用于日志（可选）
+                # username = user.username
+                # email = user.email
+
+                # 删除用户账号
+                user.delete()
+
+                return Response({
+                    'msg': '账号注销成功',
+                    'code': '01'
+                }, status=status.HTTP_200_OK)
+
+            except Exception as e:
+                return Response({
+                    'msg': f'账号注销失败: {str(e)}',
+                    'code': '00'
+                }, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
