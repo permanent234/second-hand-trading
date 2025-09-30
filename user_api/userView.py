@@ -248,7 +248,14 @@ class LoginView(APIView):
                     'user':{
                         'id': user.id,
                         'username': user.username,
-                        'email': user.email
+                        'email': user.email,
+                        'phoneNumber': user.phoneNumber if hasattr(user, 'phoneNumber') else '',
+                        'grade': user.grade if hasattr(user, 'grade') else '',
+                        'ZY': user.ZY if hasattr(user, 'ZY') else '',
+                        'QSH': user.QSH if hasattr(user, 'QSH') else '',
+                        'XH': user.XH if hasattr(user, 'XH') else '',
+                        'avatar': replace_url_regex(user.avatar.url) if user.avatar else None,
+                        # 'creat_at': user.XH if hasattr(user, 'XH') else ''
                         #
                     }
                 }
@@ -498,7 +505,7 @@ class GetPersonalInfoView(APIView):
                 'ZY': user.ZY if hasattr(user, 'ZY') else '',
                 'QSH': user.QSH if hasattr(user, 'QSH') else '',
                 'XH': user.XH if hasattr(user, 'XH') else '',
-                'avatar_url': replace_url_regex(user.avatar.url) if user.avatar else None,
+                'avatar': replace_url_regex(user.avatar.url) if user.avatar else None,
                 # 'date_joined': user.date_joined,
                 # 'last_login': user.last_login
             }
