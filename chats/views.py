@@ -39,7 +39,11 @@ class ConversationViewSet(viewsets.ModelViewSet):
         # 标记未读消息为已读
         messages.filter(~Q(sender=request.user),is_read=False).update(is_read=True)
         serializer = MessageSerializer(messages, many=True)
-        return Response(serializer.data)
+        return Response(
+            {
+              'code':'01',
+              'data':serializer.data
+            })
 
     @action(methods=['POST'], detail=False)
     def start_conversation(self, request):
@@ -73,7 +77,7 @@ class ConversationViewSet(viewsets.ModelViewSet):
             participant2=other_user)
 
         serializer=ConversationSerializer(conversation)
-        return Response(serializer.data, status=status.HTTP_201_CREATED)
+        return Response({'data':serializer.data,'code':'01'}, status=status.HTTP_201_CREATED)
 
 class MessageViewSet(viewsets.ModelViewSet):
     """消息视图集"""

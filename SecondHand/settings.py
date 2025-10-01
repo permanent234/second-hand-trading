@@ -31,6 +31,7 @@ ALLOWED_HOSTS = ['localhost', '127.0.0.1','39.108.135.150']
 # Application definition
 
 INSTALLED_APPS = [
+    "daphne",  # 放在最前面,
     "django.contrib.admin",
     "django.contrib.auth",
     "django.contrib.contenttypes",
@@ -223,13 +224,17 @@ ASGI_APPLICATION = 'SecondHand.asgi.application'
 #配置通道层
 CHANNEL_LAYERS={
     "default":{
-        "BACKEND":"channels_redis.core.RedisChannelLayer",
+        "BACKEND": "channels.layers.InMemoryChannelLayer"
+
+        # "BACKEND":"channels_redis.core.RedisChannelLayer",
         #没有redis服务器，使用内存通道(仅用于开发，后期可完善)
         # "CONFIG":{
         #     "hosts":[("127.0.0.1",6379)],
         # },
     },
 }
+# SECURE_CROSS_ORIGIN_OPENER_POLICY = None
+
 
 
 
