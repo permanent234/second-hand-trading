@@ -48,6 +48,11 @@ python manage.py migrate
 ### 7. 运行项目
 ```bash
 python manage.py runserver
+#用daphne带动asgi
+daphne -p 8000 SecondHand.asgi:application
+#服务器上
+daphne -p 8888 -b 0.0.0.0 SecondHand.asgi:application
+
 ```
 ## 项目结构
 ``` text
@@ -99,7 +104,6 @@ python manage.py help
 ```bash
 pip freeze > requirements.txt
 ```
-## 故障排除
 
 ### 修改模型
 ```
@@ -110,6 +114,9 @@ python manage.py makemigrations
 python manage.py migrate
 
 ```
+## 故障排除
+
+
 
 ### 如果遇到数据库错误
 ``` bash
