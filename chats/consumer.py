@@ -1,4 +1,5 @@
 import json
+import base64
 from channels.generic.websocket import AsyncWebsocketConsumer
 from channels.db import database_sync_to_async
 from chats.models import Conversation, Message
@@ -6,6 +7,8 @@ from user_api.models import User
 from chats.serializers import MessageSerializer
 from django.utils import timezone
 from rest_framework.authtoken.models import Token
+from django.core.files.base import ContentFile
+import uuid
 
 
 class ChatConsumer(AsyncWebsocketConsumer):
@@ -61,22 +64,28 @@ class ChatConsumer(AsyncWebsocketConsumer):
     async def receive(self, text_data):
         try:
             text_data_json = json.loads(text_data)
-            content = text_data_json['content']
+            message_type = text_data_json.get('type', 'text')
 
-            # 保存消息到数据库
-            message = await self.save_message(content)
+            print(f"📨 收到消息类型: {message_type}, 数据: {text_data_json}")
 
-            # 序列化消息
-            message_serializer = MessageSerializer(message)
+            # 统一处理所有消息类型
+            message = await self.save_message(text_data_json)
 
-            # 发送消息到房间
-            await self.channel_layer.group_send(
-                self.room_group_name,
-                {
-                    'type': 'chat_message',
-                    'message': message_serializer.data
-                }
-            )
+            if message:
+                # 序列化消息
+                message_serializer = MessageSerializer(message)
+                serialized_data = message_serializer.data
+                print(f"📤 发送序列化消息: {serialized_data}")
+
+                # 发送消息到房间
+                await self.channel_layer.group_send(
+                    self.room_group_name,
+                    {
+                        'type': 'chat_message',
+                        'message': serialized_data
+                    }
+                )
+
         except Exception as e:
             print(f"❌ 处理消息时出错: {e}")
 
@@ -121,14 +130,6 @@ class ChatConsumer(AsyncWebsocketConsumer):
             conversation = Conversation.objects.get(id=self.conversation_id)
             user = self.scope['user']
 
-            print('conversation', conversation.id)
-            print('user', user.username if user.is_authenticated else 'AnonymousUser')
-            print('conversation.participant1', conversation.participant1.username)
-            print('conversation.participant2', conversation.participant2.username)
-            print('user_id', user.id if user.is_authenticated else 'None')
-            print('participant1_id', conversation.participant1.id)
-            print('participant2_id', conversation.participant2.id)
-
             # 检查用户是否是参与者之一
             is_participant = (conversation.participant1.id == user.id or
                               conversation.participant2.id == user.id)
@@ -144,19 +145,87 @@ class ChatConsumer(AsyncWebsocketConsumer):
             return False
 
     @database_sync_to_async
-    def save_message(self, content):
-        """保存消息到数据库"""
+    def save_message(self, data):
+        """保存消息到数据库，支持文本和图片"""
         try:
             conversation = Conversation.objects.get(id=self.conversation_id)
-            message = Message.objects.create(
-                conversation=conversation,
-                sender=self.scope['user'],
-                content=content
-            )
+            message_type = data.get('type', 'text')
+
+            if message_type == 'text':
+                # 文本消息
+                message = Message.objects.create(
+                    conversation=conversation,
+                    sender=self.scope['user'],
+                    content=data['content'],
+                    message_type='text'
+                )
+                print(f"✅ 文本消息保存成功: {message.id}")
+
+            elif message_type == 'image':
+                # 图片消息
+                image_data = data.get('image_data')
+
+                if not image_data:
+                    print("❌ 图片数据为空")
+                    return None
+
+                print(f"🖼️ 开始处理图片消息")
+
+                # 解码base64图片数据
+                try:
+                    if ';base64,' in image_data:
+                        # 处理 data URL 格式: data:image/png;base64,...
+                        format, imgstr = image_data.split(';base64,')
+                        ext = format.split('/')[-1]
+                        print(f"📷 检测到Data URL格式, 扩展名: {ext}")
+                    else:
+                        # 直接base64数据
+                        imgstr = image_data
+                        ext = 'jpg'
+                        print("📷 检测到纯base64数据")
+
+                    # 解码base64
+                    image_binary = base64.b64decode(imgstr)
+                    print(f"📊 图片数据大小: {len(image_binary)} bytes")
+
+                    # 验证图片数据有效性
+                    if len(image_binary) == 0:
+                        print("❌ 图片数据解码后为空")
+                        return None
+
+                    # 生成唯一文件名：UUID + 时间戳
+                    unique_filename = f"chat_image_{uuid.uuid4().hex}_{int(timezone.now().timestamp())}.{ext}"
+                    print(f"📝 生成唯一文件名: {unique_filename}")
+
+                    # 创建图片文件
+                    image_file = ContentFile(
+                        image_binary,
+                        name=unique_filename
+                    )
+
+                    # 创建消息记录
+                    message = Message.objects.create(
+                        conversation=conversation,
+                        sender=self.scope['user'],
+                        message_type='image',
+                        image=image_file
+                    )
+
+                    print(f"✅ 图片消息保存成功: {message.id}, 图片: {message.image.name}")
+
+                except Exception as e:
+                    print(f"❌ 处理图片数据时出错: {e}")
+                    return None
+
+            else:
+                print(f"❌ 不支持的消息类型: {message_type}")
+                return None
+
             # 更新会话时间
             conversation.updated_at = timezone.now()
             conversation.save()
             return message
+
         except Exception as e:
             print(f"❌ 保存消息时出错: {e}")
             return None

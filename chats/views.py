@@ -1,17 +1,13 @@
-from itertools import count
-from pickle import FALSE
-from time import timezone
-
-from rest_framework import serializers
-from django.db.models import Q
-from rest_framework import viewsets, status,permissions
+from datetime import timedelta
+from django.utils import timezone
+from django.db.models import Count, Case, When, Q
+from django.db import models
+from rest_framework import viewsets, status, permissions
 from rest_framework.decorators import action
 from rest_framework.response import Response
 from chats.models import Message, Conversation
-from chats.serializers import MessageSerializer, ConversationSerializer, CategorySerializer, ProductSerializer
+from chats.serializers import ConversationSerializer, MessageSerializer
 from user_api.models import User
-from datetime import timedelta
-from django.utils import timezone
 
 class IsParticipant(permissions.BasePermission):
     """验证用户是否为会话参与者"""
@@ -25,10 +21,17 @@ class ConversationViewSet(viewsets.ModelViewSet):
     permission_classes = [permissions.IsAuthenticated, IsParticipant]
 
     def get_queryset(self):
-        """获取当前用户参与的所有会话"""
-        return Conversation.objects.filter(
-            Q(participant1=self.request.user) | Q(participant2=self.request.user)
+        """获取当前用户参与的所有会话，并添加未读消息数"""
+        user = self.request.user
+        queryset = Conversation.objects.filter(
+            Q(participant1=user) | Q(participant2=user)
+        ).annotate(
+            unread_count=Count(
+                'messages',
+                filter=Q(messages__is_read=False) & ~Q(messages__sender=user)
+            )
         ).order_by('-updated_at')
+        return queryset
 
     @action(methods=['GET'], detail=True)
     def messages(self, request, pk=None):
@@ -37,18 +40,18 @@ class ConversationViewSet(viewsets.ModelViewSet):
         messages = conversation.messages.all()
 
         # 标记未读消息为已读
-        messages.filter(~Q(sender=request.user),is_read=False).update(is_read=True)
+        messages.filter(~Q(sender=request.user), is_read=False).update(is_read=True)
         serializer = MessageSerializer(messages, many=True)
         return Response(
             {
-              'code':'01',
-              'data':serializer.data
+              'code': '01',
+              'data': serializer.data
             })
 
     @action(methods=['POST'], detail=False)
     def start_conversation(self, request):
         """创建新会话或获取已有会话"""
-        other_user_id=request.data.get('other_user_id')
+        other_user_id = request.data.get('other_user_id')
 
         if not other_user_id:
             return Response(
@@ -63,22 +66,21 @@ class ConversationViewSet(viewsets.ModelViewSet):
 
         # 检查是否已有会话
         conversation = Conversation.objects.filter(
-            Q(participant1=request.user , participant2=other_user) |
-            Q(participant1=other_user , participant2=request.user)
+            Q(participant1=request.user, participant2=other_user) |
+            Q(participant1=other_user, participant2=request.user)
         ).first()
 
         if conversation:
             serializer = ConversationSerializer(conversation)
-            return Response(serializer.data)
+            return Response({'data': serializer.data, 'code': '01'})
 
         # 创建新会话
-        conversation=Conversation.objects.create(
+        conversation = Conversation.objects.create(
             participant1=request.user,
             participant2=other_user)
 
-        serializer=ConversationSerializer(conversation)
-        return Response({'data':serializer.data,'code':'01'}, status=status.HTTP_201_CREATED)
-
+        serializer = ConversationSerializer(conversation)
+        return Response({'data': serializer.data, 'code': '01'}, status=status.HTTP_201_CREATED)
 class MessageViewSet(viewsets.ModelViewSet):
     """消息视图集"""
     serializer_class = MessageSerializer
