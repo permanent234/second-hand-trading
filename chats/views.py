@@ -131,12 +131,15 @@ class MessageViewSet(viewsets.ModelViewSet):
         unread_count = Message.objects.filter(
             conversation__participant1=request.user,
             is_read=False
-        ).count()+Message.objects.filter(
+        ).exclude(sender=request.user).count() + Message.objects.filter(  # 这里加上 exclude
             conversation__participant2=request.user,
             is_read=False
-        ).count()
+        ).exclude(sender=request.user).count()
 
-        return Response({'unread_count': unread_count})
+        return Response({
+            'unread_count': unread_count,
+            'code':'01'
+        })
 
     @action(methods=['POST'], detail=True)
     def withdraw(self, request, pk=None):
