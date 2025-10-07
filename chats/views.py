@@ -166,6 +166,11 @@ class MessageViewSet(viewsets.ModelViewSet):
         # 标记消息为已撤回，清空内容
         message.is_withdrawn=True
         # 保存原始内容以便后续可能的审核要求
+        if message.image:
+            # message.original_image = message.image
+            message.image = None
+            message.message_type = 'text'
+
         message.original_content=message.content
         message.content="[消息已撤回]"
         message.save()
