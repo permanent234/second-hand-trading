@@ -28,7 +28,8 @@ class ProductFilterView(APIView):
             page_size = int(request.query_params.get('page_size', 2))  # 默认每页2条
 
                # 初始化查询集（包含所有商品，不再限制上架状态）
-            queryset = Product.objects.all()
+            # queryset = Product.objects.all()
+            queryset = Product.objects.filter(is_sold=0)  # 只显示未售罄的商品
 
             #3. 关键词搜索（q参数：匹配商品名或描述）
             query_params = request.query_params
