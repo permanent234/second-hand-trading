@@ -157,8 +157,11 @@ class MessageViewSet(viewsets.ModelViewSet):
         withdraw_window=timedelta(minutes=5)
         if timezone.now()-message.created_at>withdraw_window:
             return Response(
-                {'error': '消息已超过撤回时间'},
-                status=status.HTTP_400_BAD_REQUEST)
+                {
+                    'error': '消息已超过撤回时间',
+                    "code":'00'
+                }
+            )
 
         # 标记消息为已撤回，清空内容
         message.is_withdrawn=True
@@ -168,4 +171,7 @@ class MessageViewSet(viewsets.ModelViewSet):
         message.save()
 
         serializer=self.get_serializer(message)
-        return Response(serializer.data)
+        return Response({
+            'data':serializer.data,
+            "code":'01'
+        })
