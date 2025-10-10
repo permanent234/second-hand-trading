@@ -1,10 +1,11 @@
+# chats/consumers.py
 import json
 import base64
 from channels.generic.websocket import AsyncWebsocketConsumer
 from channels.db import database_sync_to_async
-from chats.models import Conversation, Message
+from .models import Conversation, Message
 from user_api.models import User
-from chats.serializers import MessageSerializer
+from .serializers import MessageSerializer
 from django.utils import timezone
 from rest_framework.authtoken.models import Token
 from django.core.files.base import ContentFile
@@ -86,6 +87,9 @@ class ChatConsumer(AsyncWebsocketConsumer):
                     }
                 )
 
+                # 发送全局通知给另一个参与者
+                await self.send_global_notification(message, serialized_data)
+
         except Exception as e:
             print(f"❌ 处理消息时出错: {e}")
 
@@ -95,6 +99,13 @@ class ChatConsumer(AsyncWebsocketConsumer):
         # 发送消息到webSocket
         await self.send(text_data=json.dumps({
             'message': message,
+        }))
+
+    async def global_notification(self, event):
+        """处理全局通知事件"""
+        notification_data = event['notification']
+        await self.send(text_data=json.dumps({
+            'notification': notification_data,
         }))
 
     @database_sync_to_async
@@ -107,21 +118,25 @@ class ChatConsumer(AsyncWebsocketConsumer):
                 params = dict(param.split('=') for param in query_string.split('&') if '=' in param)
                 token_key = params.get('token')
                 if token_key:
-                    token = Token.objects.get(key=token_key)
-                    self.scope['user'] = token.user
-                    print(f"✅ Token认证成功: 用户={token.user.username}")
-                    return
+                    try:
+                        token = Token.objects.get(key=token_key)
+                        self.scope['user'] = token.user
+                        print(f"✅ Token认证成功: 用户={token.user.username}")
+                        return
+                    except Token.DoesNotExist:
+                        print("❌ Token无效")
+                        return
 
             # 方法2: 如果session认证有效，self.scope['user']应该已经是认证用户
-            if self.scope['user'].is_authenticated:
+            if hasattr(self.scope['user'], 'is_authenticated') and self.scope['user'].is_authenticated:
                 print(f"✅ Session认证成功: 用户={self.scope['user'].username}")
             else:
                 print("⚠️ 用户未认证: AnonymousUser")
+                self.scope['user'] = None
 
-        except Token.DoesNotExist:
-            print("❌ Token无效")
         except Exception as e:
             print(f"❌ 认证过程中出错: {e}")
+            self.scope['user'] = None
 
     @database_sync_to_async
     def check_participant(self):
@@ -176,7 +191,7 @@ class ChatConsumer(AsyncWebsocketConsumer):
                     if ';base64,' in image_data:
                         # 处理 data URL 格式: data:image/png;base64,...
                         format, imgstr = image_data.split(';base64,')
-                        ext = format.split('/')[-1]
+                        ext = format.split('/')[-1] if '/' in format else 'jpg'
                         print(f"📷 检测到Data URL格式, 扩展名: {ext}")
                     else:
                         # 直接base64数据
@@ -229,3 +244,149 @@ class ChatConsumer(AsyncWebsocketConsumer):
         except Exception as e:
             print(f"❌ 保存消息时出错: {e}")
             return None
+
+    async def send_global_notification(self, message, serialized_data):
+        print(f"📢 发送全局通知: {message}")
+        """发送全局通知给对话的另一个参与者"""
+        try:
+            # 获取对话信息
+            conversation = await database_sync_to_async(Conversation.objects.select_related(
+                'participant1', 'participant2'
+            ).get)(id=self.conversation_id)
+
+            # 确定另一个参与者
+            if conversation.participant1.id == self.scope['user'].id:
+                recipient = conversation.participant2
+            else:
+                recipient = conversation.participant1
+
+            # 如果接收者不是发送者自己
+            if recipient.id != self.scope['user'].id:
+                # 构造通知数据
+                notification_data = {
+                    'type': 'new_message',
+                    'conversation_id': str(conversation.id),
+                    'conversation_name': conversation.participant1.username if conversation.participant2.id ==
+                                                                               self.scope[
+                                                                                   'user'].id else conversation.participant2.username,
+                    'sender': {
+                        'id': self.scope['user'].id,
+                        'username': self.scope['user'].username,
+                        'avatar': self.scope['user'].avatar.url if hasattr(self.scope['user'], 'avatar') and self.scope[
+                            'user'].avatar else None
+                    },
+                    'message': {
+                        'id': serialized_data['id'],
+                        'content': serialized_data['content'][:50] + '...' if len(serialized_data['content']) > 50 else
+                        serialized_data['content'],
+                        'type': serialized_data['message_type'],
+                        'timestamp': serialized_data['created_at']
+                    }
+                }
+
+                # 发送到接收者的全局通知房间
+                recipient_notification_group = f"user_{recipient.id}_notifications"
+                await self.channel_layer.group_send(
+                    recipient_notification_group,
+                    {
+                        'type': 'global_notification',
+                        'notification': notification_data
+                    }
+                )
+
+        except Exception as e:
+            print(f"❌ 发送全局通知时出错: {e}")
+
+
+class NotificationConsumer(AsyncWebsocketConsumer):
+    async def connect(self):
+        try:
+            # 用户认证
+            await self.authenticate_user()
+
+            if not self.scope["user"].is_authenticated:
+                print("❌ 通知WebSocket用户未认证，拒绝连接")
+                await self.close()
+                return
+
+            self.user = self.scope["user"]
+            self.user_id = self.scope['url_route']['kwargs']['user_id']
+
+            # 验证用户ID匹配
+            if str(self.user.id) != str(self.user_id):
+                print("❌ 用户ID不匹配，拒绝连接")
+                await self.close()
+                return
+
+            # 创建用户通知组
+            self.notification_group_name = f"user_{self.user_id}_notifications"
+
+            # 加入通知组
+            await self.channel_layer.group_add(
+                self.notification_group_name,
+                self.channel_name
+            )
+
+            await self.accept()
+            print(f"✅ 通知WebSocket连接成功 - 用户: {self.user.username} (ID: {self.user_id})")
+
+        except Exception as e:
+            print(f"❌ 通知WebSocket连接错误: {e}")
+            await self.close()
+
+    async def disconnect(self, close_code):
+        # 离开通知组
+        if hasattr(self, 'notification_group_name'):
+            await self.channel_layer.group_discard(
+                self.notification_group_name,
+                self.channel_name
+            )
+        print(f"🔌 通知WebSocket断开 - 用户: {self.user.username if hasattr(self, 'user') else 'Unknown'}")
+
+    async def receive(self, text_data):
+        try:
+            data = json.loads(text_data)
+            message_type = data.get('type', 'ping')
+
+            if message_type == 'ping':
+                await self.send(text_data=json.dumps({'type': 'pong'}))
+
+        except Exception as e:
+            print(f"❌ 处理通知WebSocket消息时出错: {e}")
+
+    async def global_notification(self, event):
+        """处理全局通知事件"""
+        notification_data = event['notification']
+
+        # 发送通知到WebSocket
+        await self.send(text_data=json.dumps({
+            'notification': notification_data
+        }))
+
+    @database_sync_to_async
+    def authenticate_user(self):
+        """通过token认证用户"""
+        try:
+            # 从查询参数获取token
+            query_string = self.scope.get('query_string', b'').decode('utf-8')
+            if query_string:
+                params = dict(param.split('=') for param in query_string.split('&') if '=' in param)
+                token_key = params.get('token')
+                if token_key:
+                    try:
+                        token = Token.objects.get(key=token_key)
+                        self.scope['user'] = token.user
+                        print(f"✅ Token认证成功: 用户={token.user.username}")
+                        return
+                    except Token.DoesNotExist:
+                        print("❌ Token无效")
+                        return
+
+            # 如果没有token，检查session认证
+            if not hasattr(self.scope['user'], 'is_authenticated') or not self.scope['user'].is_authenticated:
+                print("⚠️ 用户未认证")
+                self.scope['user'] = None
+
+        except Exception as e:
+            print(f"❌ 认证过程中出错: {e}")
+            self.scope['user'] = None
